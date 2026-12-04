@@ -215,5 +215,16 @@ export default defineConfig([
         }
       }
     }
+  },
+  {
+    // Playwright MCP test files (tests/README.md): each file is one bare `async page => { … }` expression.
+    files: ["tests/**/*.pw.js"],
+    rules: {
+      "no-unused-expressions": "off",
+      "@stylistic/semi": "off",
+      "@stylistic/max-len": "off",
+      "jsdoc/require-param": "off",
+      "jsdoc/require-returns": "off"
+    }
   }
 ]);

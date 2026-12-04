@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MouseMux Probe</title>
+<!--
+  Step 0 of the awesome-vtt multi-mouse work: what does a browser page get from MouseMux?
+  Open this file in the table's browser (the same browser and flags as the kiosk), with MouseMux running.
+  Optional URL parameters: ?ws=ws://localhost:41001 (SDK address)  &label=switched-touch (name of this run)
+  Everything is measured on this page; "Copy results" gives a JSON report to send back.
+-->
+<style>
+  :root {
+    --bg: #15171c; --panel: #1f232b; --line: #333a46; --text: #e6e8ec; --muted: #9aa3b2;
+    --ok: #3fb950; --warn: #d29922; --bad: #f85149; --unk: #6e7681; --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  body { display: grid; grid-template-columns: 1fr 30rem; grid-template-rows: auto 1fr; height: 100vh; overflow: hidden; }
+  header { grid-column: 1 / -1; display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; padding: .5rem .75rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 1rem; margin: 0 .5rem 0 0; }
+  .chip { padding: .15rem .55rem; border-radius: 1rem; background: #2b313c; color: var(--muted); font-size: 12px; }
+  .chip.ok { background: #1d3b26; color: #8ee6a0; } .chip.bad { background: #4a1f1f; color: #ffb3ad; }
+  button, input, select { font: inherit; color: var(--text); background: #2b313c; border: 1px solid var(--line); border-radius: .35rem; padding: .3rem .6rem; }
+  button { cursor: pointer; } button:hover { border-color: var(--accent); }
+  #stage { position: relative; overflow: hidden; touch-action: none; user-select: none;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 50px 50px; background-position: -1px -1px; }
+  .box { position: absolute; width: 140px; height: 140px; border-radius: .6rem; display: grid; place-items: center; text-align: center;
+    font-weight: 600; color: #111; touch-action: none; box-shadow: 0 2px 8px #0008; }
+  .box.dragging { outline: 4px solid #fff; }
+  #dbl { position: absolute; right: 24px; bottom: 24px; width: 220px; height: 90px; border: 2px dashed var(--muted); border-radius: .6rem;
+    display: grid; place-items: center; text-align: center; color: var(--muted); }
+  #dbl.hit { border-color: var(--ok); color: var(--ok); }
+  .sdk-cursor { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 3px solid; pointer-events: none; z-index: 10; }
+  .sdk-cursor span { position: absolute; left: 16px; top: 10px; font-size: 11px; white-space: nowrap; color: var(--text); background: #000a; padding: 0 .3rem; border-radius: .2rem; }
+  .sdk-cursor.down { background: currentColor; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside section { padding: .5rem .75rem; border-bottom: 1px solid var(--line); }
+  aside h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 .4rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: .15rem .25rem; vertical-align: top; }
+  td.st { width: 1.2rem; } td.val { text-align: right; color: var(--muted); white-space: nowrap; }
+  .dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--unk); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+  .row input[type=text] { flex: 1; min-width: 8rem; }
+  textarea { width: 100%; font: 12px ui-monospace, monospace; color: var(--text); background: #111; border: 1px solid var(--line); border-radius: .35rem; }
+  #log { flex: 1; min-height: 6rem; overflow: auto; margin: 0; padding: .5rem .75rem; font: 11px/1.35 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+  details summary { cursor: pointer; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>MouseMux probe</h1>
+  <span class="chip" id="chip-ws">SDK: not connected</span>
+  <span class="chip" id="chip-mode">mode: ?</span>
+  <span class="chip" id="chip-native">native pointers: 0</span>
+  <label>Run label <input type="text" id="label" size="16" placeholder="e.g. switched-mouse"></label>
+  <button id="reconnect">Reconnect SDK</button>
+  <button id="reset">Reset counters</button>
+  <button id="copy">Copy results</button>
+  <button id="download">Download results</button>
+</header>
+
+<main id="stage" aria-label="Test area">
+  <div class="box" data-box="A" style="left:60px;top:60px;background:#f6c344">A<br>drag me</div>
+  <div class="box" data-box="B" style="left:260px;top:60px;background:#7ee0a1">B<br>drag me</div>
+  <div class="box" data-box="C" style="left:60px;top:260px;background:#8fb8ff">C<br>drag me</div>
+  <div class="box" data-box="D" style="left:260px;top:260px;background:#f59bc8">D<br>drag me</div>
+  <div id="dbl">Double-click here<br><small id="dbl-count">0 native · 0 SDK</small></div>
+</main>
+
+<aside>
+  <section>
+    <h2>Checks</h2>
+    <table id="checks"></table>
+  </section>
+  <section>
+    <h2>What to do</h2>
+    <ol style="margin:0;padding-left:1.2rem;font-size:13px;color:var(--muted)">
+      <li>Two people (or two hands) each drag a different box <b>at the same time</b>.</li>
+      <li>Each mouse double-clicks the dashed area.</li>
+      <li>Move both mice for a few seconds.</li>
+      <li>Copy results, change the MouseMux mode / output type, Reset, repeat.</li>
+    </ol>
+  </section>
+  <section>
+    <details>
+      <summary>Foundry origin test (paste in the table's Foundry console)</summary>
+      <textarea id="snippet" rows="5" readonly></textarea>
+    </details>
+    <details>
+      <summary>Send raw SDK message</summary>
+      <textarea id="raw" rows="3">{"type":"client.login.request.A2M","appName":"AVTT probe","appVersion":"0.1.0"}</textarea>
+      <div class="row"><button id="send">Send</button></div>
+    </details>
+  </section>
+  <pre id="log" aria-live="off"></pre>
+</aside>
+
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+const WS_URL = params.get("ws") || "ws://localhost:41001";
+const PROBE_VERSION = "0.1.0";
+const $ = s => document.querySelector(s);
+const stage = $("#stage");
+if ( params.get("label") ) $("#label").value = params.get("label");
+
+/* MouseMux button transitions (from the Web SDK docs). */
+const BTN = { LEFT_DOWN: 0x01, LEFT_UP: 0x02, RIGHT_DOWN: 0x04, RIGHT_UP: 0x08 };
+const DBL_MS = 400, DBL_PX = 8, CORRELATE_MS = 120;
+const COLORS = ["#ff6b6b", "#4dabf7", "#ffd43b", "#69db7c", "#da77f2", "#ff922b", "#3bc9db", "#f783ac"];
+
+/* ------------------------------------------------------------------ */
+/*  State                                                             */
+/* ------------------------------------------------------------------ */
+let S;
+function freshState() {
+  return {
+    startedAt: new Date().toISOString(),
+    native: {
+      pointerIds: {},          // id -> {type, isPrimary, events}
+      pressed: new Set(),      // pointerIds with a button down
+      maxPressed: 0,
+      maxMovingAtOnce: 0,
+      lastMove: {},            // id -> time
+      maxTouches: 0,
+      dragsNow: 0, maxConcurrentDrags: 0, dragsDone: 0,
+      dblclicks: 0, clicks: 0, wheel: 0, untrusted: 0,
+      counts: {},
+      lastDown: []             // recent native downs {t, x, y, id}
+    },
+    sdk: {
+      connected: false, serverInfo: null, mode: null, types: {}, samples: {},
+      users: {},               // userId -> {hwids, x, y, down, ...}
+      maxPressedUsers: 0,
+      dragsNow: 0, maxConcurrentDrags: 0, dragsDone: 0,
+      dblclicks: 0, downs: 0, downsWithNative: 0, coordErrors: [], sent: 0, errors: []
+    },
+    log: []
+  };
+}
+S = freshState();
+
+/* ------------------------------------------------------------------ */
+/*  Log                                                               */
+/* ------------------------------------------------------------------ */
+let logDirty = false;
+function log(kind, text) {
+  const t = (performance.now() / 1000).toFixed(3);
+  S.log.push(`${t} ${kind} ${text}`);
+  if ( S.log.length > 3000 ) S.log.splice(0, S.log.length - 3000);
+  logDirty = true;
+}
+const throttle = {};
+function logThrottled(key, kind, text, ms = 250) {
+  const now = performance.now();
+  if ( (throttle[key] ?? 0) + ms > now ) return;
+  throttle[key] = now;
+  log(kind, text);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Native events                                                     */
+/* ------------------------------------------------------------------ */
+const N = () => S.native;
+function count(type) { N().counts[type] = (N().counts[type] ?? 0) + 1; }
+function describe(e) {
+  const p = (e instanceof PointerEvent) ? ` id=${e.pointerId} type=${e.pointerType} primary=${e.isPrimary}` : "";
+  return `${e.type}${p} btn=${e.button} btns=${e.buttons} x=${Math.round(e.clientX)} y=${Math.round(e.clientY)} trusted=${e.isTrusted}`;
+}
+
+for ( const type of ["pointerdown", "pointerup", "pointercancel", "pointermove", "mousedown", "mouseup", "mousemove",
+  "click", "dblclick", "contextmenu", "wheel", "touchstart", "touchend", "touchmove", "touchcancel", "lostpointercapture"] ) {
+  window.addEventListener(type, e => {
+    count(type);
+    if ( !e.isTrusted ) N().untrusted++;
+    if ( e instanceof PointerEvent ) {
+      const rec = N().pointerIds[e.pointerId] ??= { type: e.pointerType, isPrimary: e.isPrimary, events: 0 };
+      rec.events++;
+      rec.type = e.pointerType;
+    }
+    if ( type.startsWith("touch") ) {
+      N().maxTouches = Math.max(N().maxTouches, e.touches.length);
+      log("NAT", `${type} touches=${e.touches.length} changed=${e.changedTouches.length}`);
+      return;
+    }
+    if ( type.endsWith("move") ) {
+      if ( type === "pointermove" ) {
+        const now = performance.now();
+        N().lastMove[e.pointerId] = now;
+        const moving = Object.values(N().lastMove).filter(t => now - t < 300).length;
+        N().maxMovingAtOnce = Math.max(N().maxMovingAtOnce, moving);
+        logThrottled(`m${e.pointerId}`, "NAT", describe(e), 500);
+      }
+      return;
+    }
+    if ( type === "pointerdown" ) {
+      N().pressed.add(e.pointerId);
+      N().maxPressed = Math.max(N().maxPressed, N().pressed.size);
+      N().lastDown.push({ t: performance.now(), x: e.clientX, y: e.clientY, id: e.pointerId });
+      if ( N().lastDown.length > 50 ) N().lastDown.shift();
+    }
+    if ( (type === "pointerup") || (type === "pointercancel") ) N().pressed.delete(e.pointerId);
+    if ( type === "click" ) N().clicks++;
+    if ( type === "wheel" ) { N().wheel++; logThrottled("wheel", "NAT", describe(e)); return; }
+    if ( type === "contextmenu" ) e.preventDefault();
+    log("NAT", describe(e));
+  }, { capture: true, passive: false });
+}
+
+/* Native drags: one per pointerId, pointer capture keeps the box with its pointer. */
+const nativeDrags = new Map();  // pointerId -> {box, dx, dy}
+stage.addEventListener("pointerdown", e => {
+  const box = e.target.closest(".box");
+  if ( !box || (e.button !== 0) || box.dataset.dragBy ) return;
+  e.preventDefault();
+  box.setPointerCapture?.(e.pointerId);
+  nativeDrags.set(e.pointerId, { box, dx: e.clientX - box.offsetLeft, dy: e.clientY - box.offsetTop, moved: false });
+  box.dataset.dragBy = `n${e.pointerId}`;
+  box.classList.add("dragging");
+  N().dragsNow = nativeDrags.size;
+});
+stage.addEventListener("pointermove", e => {
+  const d = nativeDrags.get(e.pointerId);
+  if ( !d ) return;
+  moveBox(d.box, e.clientX - d.dx, e.clientY - d.dy);
+  if ( !d.moved ) {
+    d.moved = true;
+    const active = [...nativeDrags.values()].filter(x => x.moved).length;
+    N().maxConcurrentDrags = Math.max(N().maxConcurrentDrags, active);
+  }
+});
+function endNativeDrag(e) {
+  const d = nativeDrags.get(e.pointerId);
+  if ( !d ) return;
+  nativeDrags.delete(e.pointerId);
+  if ( d.moved ) N().dragsDone++;
+  delete d.box.dataset.dragBy;
+  d.box.classList.remove("dragging");
+  N().dragsNow = nativeDrags.size;
+}
+stage.addEventListener("pointerup", endNativeDrag);
+stage.addEventListener("pointercancel", endNativeDrag);
+
+function moveBox(box, x, y) {
+  box.style.left = `${Math.max(0, Math.min(stage.clientWidth - box.offsetWidth, x))}px`;
+  box.style.top = `${Math.max(0, Math.min(stage.clientHeight - box.offsetHeight, y))}px`;
+}
+
+$("#dbl").addEventListener("dblclick", () => { N().dblclicks++; flashDbl(); });
+function flashDbl() {
+  const el = $("#dbl");
+  el.classList.add("hit");
+  setTimeout(() => el.classList.remove("hit"), 400);
+}
+
+/* ------------------------------------------------------------------ */
+/*  MouseMux SDK (raw WebSocket; message names from the Web SDK docs) */
+/* ------------------------------------------------------------------ */
+let ws = null;
+const pick = (m, keys) => { for ( const k of keys ) if ( m[k] !== undefined ) return m[k]; return undefined; };
+/* The docs show flat messages with the name in "type"; other shapes are logged raw so the real format shows. */
+const msgType = m => pick(m, ["type", "msg", "message_type", "cmd", "name"]) ?? "(no type)";
+const payload = m => ((m.data && typeof m.data === "object") ? { ...m, ...m.data } : ((m.params && typeof m.params === "object") ? { ...m, ...m.params } : m));
+
+function send(obj) {
+  if ( !ws || ws.readyState !== WebSocket.OPEN ) return log("SDK", "send skipped: not connected");
+  ws.send(JSON.stringify(obj));
+  S.sdk.sent++;
+  log("A2M", JSON.stringify(obj));
+}
+
+function connect() {
+  try { ws?.close(); } catch {}
+  log("SDK", `connecting to ${WS_URL} from origin ${location.origin}`);
+  try {
+    ws = new WebSocket(WS_URL);
+  } catch ( err ) {
+    S.sdk.errors.push(`constructor: ${err.message}`);
+    log("SDK", `WebSocket constructor failed: ${err.message}`);
+    return;
+  }
+  ws.onopen = () => { S.sdk.connected = true; log("SDK", "open"); };
+  ws.onclose = e => { S.sdk.connected = false; log("SDK", `closed code=${e.code} reason=${e.reason}`); };
+  ws.onerror = () => { S.sdk.errors.push("error event (blocked, refused or not listening)"); log("SDK", "error event"); };
+  ws.onmessage = e => onSdkMessage(e.data);
+}
+
+function onSdkMessage(data) {
+  let m;
+  try { m = JSON.parse(data); } catch { log("M2A", `non-JSON: ${String(data).slice(0, 200)}`); return; }
+  if ( Array.isArray(m) ) { m.forEach(x => onSdkMessage(JSON.stringify(x))); return; }
+  const type = msgType(m);
+  S.sdk.types[type] = (S.sdk.types[type] ?? 0) + 1;
+  // Keep the first raw examples of each message: the wire format isn't documented.
+  const samples = S.sdk.samples[type] ??= [];
+  if ( samples.length < 3 ) samples.push(m);
+  const p = payload(m);
+  if ( /^pointer\.motion/.test(type) ) logThrottled(`sdkm${pick(p, ["userId", "user_id"])}`, "M2A", JSON.stringify(m), 500);
+  else log("M2A", JSON.stringify(m));
+
+  if ( type === "server.info.notify.M2A" ) {
+    S.sdk.serverInfo = m;
+    S.sdk.mode = pick(p, ["mode"]) ?? null;
+    send({ type: "client.login.request.A2M", appName: "AVTT MouseMux probe", appVersion: PROBE_VERSION,
+      appBuildDate: "2026-12-04", sdkVersion: `probe-${PROBE_VERSION}`, sdkBuildDate: "2026-12-04" });
+  } else if ( type === "server.mode.notify.M2A" ) {
+    S.sdk.mode = pick(p, ["mode"]) ?? S.sdk.mode;
+  } else if ( /ping/i.test(type) ) {
+    const reply = { type: "client.pong.request.A2M" };
+    for ( const k of ["id", "seq", "sequence", "timestamp", "ts"] ) if ( m[k] !== undefined ) reply[k] = m[k];
+    send(reply);
+  } else if ( /^pointer\.(motion|button|wheel)\.notify/.test(type) ) {
+    onSdkPointer(type, p);
+  }
+}
+
+/* ---- SDK pointers ---- */
+function screenToPage(x, y) {
+  // Browser fallback, single monitor: physical screen px -> CSS px -> viewport (kiosk: no window frame).
+  const dpr = window.devicePixelRatio || 1;
+  const frameX = Math.max(0, (window.outerWidth - window.innerWidth) / 2);
+  const frameTop = Math.max(0, window.outerHeight - window.innerHeight - frameX);
+  return { x: (x / dpr) - window.screenX - frameX, y: (y / dpr) - window.screenY - frameTop };
+}
+
+function sdkUser(id) {
+  const u = S.sdk.users[id];
+  if ( u ) return u;
+  const color = COLORS[Object.keys(S.sdk.users).length % COLORS.length];
+  const el = document.createElement("div");
+  el.className = "sdk-cursor";
+  el.style.color = color;
+  el.innerHTML = `<span>SDK user ${id}</span>`;
+  stage.append(el);
+  return S.sdk.users[id] = { id, color, el, hwids: new Set(), x: 0, y: 0, down: false, drag: null, lastDown: null, events: 0, inputSources: new Set(), deviceTypes: new Set() };
+}
+
+function onSdkPointer(type, p) {
+  const id = pick(p, ["userId", "user_id", "uid", "user"]);
+  const u = sdkUser(typeof id === "object" ? JSON.stringify(id) : String(id));
+  u.events++;
+  const hw = pick(p, ["hwid", "hwId", "hw_id", "device", "deviceId"]);
+  if ( hw !== undefined ) u.hwids.add(String(hw));
+  const src = pick(p, ["inputSource", "input_source"]);
+  if ( src !== undefined ) u.inputSources.add(String(src));
+  const dev = pick(p, ["deviceType", "device_type"]);
+  if ( dev !== undefined ) u.deviceTypes.add(String(dev));
+  const sx = Number(pick(p, ["x", "screenX", "sx"]));
+  const sy = Number(pick(p, ["y", "screenY", "sy"]));
+  if ( Number.isFinite(sx) && Number.isFinite(sy) ) {
+    const pt = screenToPage(sx, sy);
+    const r = stage.getBoundingClientRect();
+    u.x = pt.x; u.y = pt.y;
+    u.el.style.left = `${pt.x - r.left}px`;
+    u.el.style.top = `${pt.y - r.top}px`;
+    if ( u.drag ) moveBox(u.drag.box, pt.x - u.drag.dx, pt.y - u.drag.dy);
+    if ( u.drag && !u.drag.moved ) {
+      u.drag.moved = true;
+      const active = Object.values(S.sdk.users).filter(x => x.drag?.moved).length;
+      S.sdk.maxConcurrentDrags = Math.max(S.sdk.maxConcurrentDrags, active);
+    }
+  }
+  if ( !/button/.test(type) ) return;
+  const bits = Number(pick(p, ["button", "buttons", "flags", "state"])) || 0;
+  if ( bits & BTN.LEFT_DOWN ) sdkDown(u);
+  if ( bits & BTN.LEFT_UP ) sdkUp(u);
+}
+
+function sdkDown(u) {
+  u.down = true;
+  u.el.classList.add("down");
+  S.sdk.downs++;
+  const pressed = Object.values(S.sdk.users).filter(x => x.down).length;
+  S.sdk.maxPressedUsers = Math.max(S.sdk.maxPressedUsers, pressed);
+  // Did the OS also deliver this press to the page? Look for a native pointerdown close in time (either order).
+  const t = performance.now();
+  setTimeout(() => {
+    const near = N().lastDown.find(d => Math.abs(d.t - t) <= CORRELATE_MS);
+    if ( near ) {
+      S.sdk.downsWithNative++;
+      S.sdk.coordErrors.push(Math.hypot(near.x - u.x, near.y - u.y));
+    }
+  }, CORRELATE_MS);
+  // Double-click, derived: two presses close in time and place.
+  if ( u.lastDown && (t - u.lastDown.t < DBL_MS) && (Math.hypot(u.x - u.lastDown.x, u.y - u.lastDown.y) < DBL_PX) ) {
+    const hit = document.elementFromPoint(u.x, u.y);
+    if ( hit?.closest("#dbl") ) { S.sdk.dblclicks++; flashDbl(); }
+    u.lastDown = null;
+  } else u.lastDown = { t, x: u.x, y: u.y };
+  // Drag a box with this user's pointer, unless someone already holds it.
+  const box = document.elementFromPoint(u.x, u.y)?.closest(".box");
+  if ( box && !box.dataset.dragBy ) {
+    u.drag = { box, dx: u.x - box.offsetLeft, dy: u.y - box.offsetTop, moved: false };
+    box.dataset.dragBy = `s${u.id}`;
+    box.classList.add("dragging");
+  }
+}
+
+function sdkUp(u) {
+  u.down = false;
+  u.el.classList.remove("down");
+  if ( !u.drag ) return;
+  if ( u.drag.moved ) S.sdk.dragsDone++;
+  delete u.drag.box.dataset.dragBy;
+  u.drag.box.classList.remove("dragging");
+  u.drag = null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Checks and results                                                */
+/* ------------------------------------------------------------------ */
+function checks() {
+  const n = S.native, s = S.sdk;
+  const sdkUsers = Object.keys(s.users).length;
+  const nativeIds = Object.keys(n.pointerIds).length;
+  const err = s.coordErrors.length ? s.coordErrors.reduce((a, b) => a + b, 0) / s.coordErrors.length : null;
+  const dupRatio = s.downs ? s.downsWithNative / s.downs : null;
+  const st = (good, warn) => good ? "ok" : (warn ? "warn" : "bad");
+  return [
+    { id: "sdkConnect", label: "SDK reachable from this page", state: s.serverInfo ? "ok" : (s.errors.length ? "bad" : "unk"),
+      value: s.serverInfo ? `v${pick(s.serverInfo, ["version"]) ?? "?"}` : (s.errors.length ? "failed" : "waiting") },
+    { id: "sdkUsers", label: "SDK: separate users seen", state: sdkUsers ? st(sdkUsers >= 2, sdkUsers === 1) : "unk", value: sdkUsers },
+    { id: "sdkConcurrent", label: "SDK: users pressing at once (max)", state: s.downs ? st(s.maxPressedUsers >= 2, true) : "unk", value: s.maxPressedUsers },
+    { id: "sdkDrags", label: "SDK: boxes dragged at once (max)", state: s.dragsDone ? st(s.maxConcurrentDrags >= 2, true) : "unk", value: s.maxConcurrentDrags },
+    { id: "sdkDbl", label: "SDK: double-clicks derived", state: s.dblclicks ? "ok" : "unk", value: s.dblclicks },
+    { id: "nativeIds", label: "Native: distinct pointerIds", state: nativeIds ? st(nativeIds >= 2, true) : "unk",
+      value: Object.entries(n.pointerIds).map(([id, r]) => `${id}:${r.type}`).join(" ") || 0 },
+    { id: "nativePressed", label: "Native: pointers down at once (max)", state: n.counts.pointerdown ? st(n.maxPressed >= 2, true) : "unk", value: n.maxPressed },
+    { id: "nativeDrags", label: "Native: boxes dragged at once (max)", state: n.dragsDone ? st(n.maxConcurrentDrags >= 2, true) : "unk", value: n.maxConcurrentDrags },
+    { id: "nativeDbl", label: "Native: dblclick events", state: n.dblclicks ? "ok" : "unk", value: n.dblclicks },
+    { id: "nativeDuplicate", label: "SDK presses also arriving natively", state: dupRatio === null ? "unk" : (dupRatio > 0.5 ? "warn" : "ok"),
+      value: dupRatio === null ? "–" : `${s.downsWithNative}/${s.downs}` },
+    { id: "coords", label: "SDK→page coordinate error (avg px)", state: err === null ? "unk" : st(err <= 4, err <= 15), value: err === null ? "–" : err.toFixed(1) }
+  ];
+}
+
+function results() {
+  const n = S.native, s = S.sdk;
+  return {
+    probe: PROBE_VERSION,
+    label: $("#label").value || null,
+    startedAt: S.startedAt, at: new Date().toISOString(),
+    page: { origin: location.origin, href: location.href.split("?")[0], ws: WS_URL, userAgent: navigator.userAgent,
+      dpr: window.devicePixelRatio, screen: { w: screen.width, h: screen.height }, window: { x: window.screenX, y: window.screenY,
+        outerW: window.outerWidth, outerH: window.outerHeight, innerW: window.innerWidth, innerH: window.innerHeight },
+      maxTouchPoints: navigator.maxTouchPoints },
+    checks: Object.fromEntries(checks().map(c => [c.id, { state: c.state, value: c.value }])),
+    native: { counts: n.counts, pointerIds: n.pointerIds, maxPressed: n.maxPressed, maxMovingAtOnce: n.maxMovingAtOnce,
+      maxTouches: n.maxTouches, maxConcurrentDrags: n.maxConcurrentDrags, dragsDone: n.dragsDone, dblclicks: n.dblclicks, untrusted: n.untrusted },
+    sdk: { connected: s.connected, serverInfo: s.serverInfo, mode: s.mode, messageTypes: s.types, samples: s.samples, errors: s.errors,
+      users: Object.values(s.users).map(u => ({ id: u.id, hwids: [...u.hwids], events: u.events, inputSources: [...u.inputSources], deviceTypes: [...u.deviceTypes] })),
+      maxPressedUsers: s.maxPressedUsers, maxConcurrentDrags: s.maxConcurrentDrags, dragsDone: s.dragsDone, dblclicks: s.dblclicks,
+      downs: s.downs, downsWithNative: s.downsWithNative, coordErrors: s.coordErrors.map(e => Math.round(e * 10) / 10) },
+    log: S.log.slice(-400)
+  };
+}
+window.probeResults = results;
+
+/* ------------------------------------------------------------------ */
+/*  UI                                                                */
+/* ------------------------------------------------------------------ */
+function render() {
+  $("#checks").innerHTML = checks().map(c =>
+    `<tr><td class="st"><span class="dot ${c.state}"></span></td><td>${c.label}</td><td class="val">${String(c.value).replace(/</g, "&lt;")}</td></tr>`).join("");
+  const chip = $("#chip-ws");
+  chip.textContent = S.sdk.serverInfo ? "SDK: connected" : (S.sdk.connected ? "SDK: open, no info yet" : "SDK: not connected");
+  chip.className = `chip ${S.sdk.serverInfo ? "ok" : (S.sdk.errors.length ? "bad" : "")}`;
+  $("#chip-mode").textContent = `mode: ${S.sdk.mode ?? "?"}`;
+  $("#chip-native").textContent = `native pointers: ${Object.keys(S.native.pointerIds).length}`;
+  $("#dbl-count").textContent = `${S.native.dblclicks} native · ${S.sdk.dblclicks} SDK`;
+  if ( logDirty ) {
+    const el = $("#log");
+    el.textContent = S.log.slice(-200).join("\n");
+    el.scrollTop = el.scrollHeight;
+    logDirty = false;
+  }
+}
+setInterval(render, 250);
+
+function resultText() { return JSON.stringify(results(), null, 1); }
+$("#copy").addEventListener("click", async () => {
+  const text = resultText();
+  try {
+    await navigator.clipboard.writeText(text);
+    log("UI", "results copied");
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.append(ta); ta.select();
+    const ok = document.execCommand("copy"); ta.remove();
+    log("UI", ok ? "results copied (fallback)" : "copy failed: use Download");
+  }
+});
+$("#download").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([resultText()], { type: "application/json" }));
+  a.download = `mousemux-probe-${($("#label").value || "run").replace(/[^\w-]+/g, "_")}-${Date.now()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("#reset").addEventListener("click", () => {
+  for ( const u of Object.values(S.sdk.users) ) u.el.remove();
+  const keep = { connected: S.sdk.connected, serverInfo: S.sdk.serverInfo, mode: S.sdk.mode };
+  S = freshState();
+  Object.assign(S.sdk, keep);
+  nativeDrags.clear();
+  for ( const b of document.querySelectorAll(".box") ) { delete b.dataset.dragBy; b.classList.remove("dragging"); }
+  log("UI", "counters reset");
+});
+$("#reconnect").addEventListener("click", connect);
+$("#send").addEventListener("click", () => {
+  try { send(JSON.parse($("#raw").value)); } catch ( err ) { log("UI", `raw message is not JSON: ${err.message}`); }
+});
+$("#snippet").value = `(() => { const ws = new WebSocket(${JSON.stringify(WS_URL)}); const t = setTimeout(() => alert("MouseMux probe: no answer in 5 s"), 5000);
+ws.onmessage = e => { clearTimeout(t); alert("MouseMux probe OK from " + location.origin + ": " + String(e.data).slice(0, 200)); ws.close(); };
+ws.onerror = () => { clearTimeout(t); alert("MouseMux probe: connection FAILED from " + location.origin + " (blocked, or MouseMux not listening)"); }; })();`;
+
+connect();
+render();
+</script>
+</body>
+</html>

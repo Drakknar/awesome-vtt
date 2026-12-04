@@ -64,6 +64,8 @@ Sister module: `../awesome-vtt-mobile` (phone companion).
 - **Layout checks in a real browser:** Google Chrome is installed; `--headless=new --dump-dom` on a probe page with Foundry's `public/css/foundry2.css` (from the core zip), Font Awesome and this module's CSS measures layout for real (this is how the pill-width growth was found: Chrome's natural width of column-flex buttons follows their current width, so `Seat#measurePillNeed` measures label text instead).
 - **Core button height:** Foundry v14 gives every `button` `height` / `min-height: var(--button-size)` (2em, in a CSS layer). Buttons that are taller (icon above a label) or round need an explicit `height` / `min-height` here, and `.avtt-seat button { width: auto }` beats single-class width rules, so size seat buttons with `.avtt-seat .class`.
 - **Checks after edits:** `node --check` on changed `.mjs` files, precompile changed `.hbs` files, and validate `lang/en.json`. Keep the README in step with features.
+- **Browser tests (since 2026-12-04):** `tests/` (not shipped) holds Playwright MCP tests against the Foundry TEST instance (`foundry-vtt-test`, world `claude-test-dnd5e`) and the MouseMux probe; how to run them and the findings so far are in `tests/README.md`. Add a test there for each map-input change.
+- **Multi-mouse work (in progress, user 2026-11-29):** the table will get several mice through MouseMux (one per player), a default Auto tool (drag own token = move, click enemy = target, click/drag map = deselect + pan) and double-click = sheet. Step 0 (probe) is done synthetically; the user tests it on the table PC. Core can't drag two tokens at once (two touches = pan/zoom), so concurrent pointers need the module's own handling.
 
 ## Upstream watch
 
