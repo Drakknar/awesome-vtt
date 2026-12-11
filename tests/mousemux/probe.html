@@ -103,7 +103,16 @@
 <script>
 "use strict";
 const params = new URLSearchParams(location.search);
-const WS_URL = params.get("ws") || "ws://localhost:41001";
+// ?ws= overrides the SDK address; only a ws: or wss: URL is taken.
+const WS_URL = (() => {
+  try {
+    const url = new URL(params.get("ws") ?? "");
+    if ( ["ws:", "wss:"].includes(url.protocol) ) return url.href;
+  } catch {}
+  return "ws://localhost:41001";
+})();
+// A string as a JS literal that is safe inside generated code (no closing script tag, no line separators).
+const jsString = s => JSON.stringify(s).replace(/[<>/\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 const PROBE_VERSION = "0.1.0";
 const $ = s => document.querySelector(s);
 const stage = $("#stage");
@@ -135,7 +144,7 @@ function freshState() {
     },
     sdk: {
       connected: false, serverInfo: null, mode: null, types: {}, samples: {},
-      users: {},               // userId -> {hwids, x, y, down, ...}
+      users: new Map(),        // userId -> {hwids, x, y, down, ...} (a Map: ids come from the SDK)
       maxPressedUsers: 0,
       dragsNow: 0, maxConcurrentDrags: 0, dragsDone: 0,
       dblclicks: 0, downs: 0, downsWithNative: 0, coordErrors: [], sent: 0, errors: []
@@ -329,15 +338,17 @@ function screenToPage(x, y) {
 }
 
 function sdkUser(id) {
-  const u = S.sdk.users[id];
+  const u = S.sdk.users.get(id);
   if ( u ) return u;
-  const color = COLORS[Object.keys(S.sdk.users).length % COLORS.length];
+  const color = COLORS[S.sdk.users.size % COLORS.length];
   const el = document.createElement("div");
   el.className = "sdk-cursor";
   el.style.color = color;
-  el.innerHTML = `<span>SDK user ${id}</span>`;
+  el.append(Object.assign(document.createElement("span"), { textContent: `SDK user ${id}` }));
   stage.append(el);
-  return S.sdk.users[id] = { id, color, el, hwids: new Set(), x: 0, y: 0, down: false, drag: null, lastDown: null, events: 0, inputSources: new Set(), deviceTypes: new Set() };
+  const user = { id, color, el, hwids: new Set(), x: 0, y: 0, down: false, drag: null, lastDown: null, events: 0, inputSources: new Set(), deviceTypes: new Set() };
+  S.sdk.users.set(id, user);
+  return user;
 }
 
 function onSdkPointer(type, p) {
@@ -361,7 +372,7 @@ function onSdkPointer(type, p) {
     if ( u.drag ) moveBox(u.drag.box, pt.x - u.drag.dx, pt.y - u.drag.dy);
     if ( u.drag && !u.drag.moved ) {
       u.drag.moved = true;
-      const active = Object.values(S.sdk.users).filter(x => x.drag?.moved).length;
+      const active = [...S.sdk.users.values()].filter(x => x.drag?.moved).length;
       S.sdk.maxConcurrentDrags = Math.max(S.sdk.maxConcurrentDrags, active);
     }
   }
@@ -375,7 +386,7 @@ function sdkDown(u) {
   u.down = true;
   u.el.classList.add("down");
   S.sdk.downs++;
-  const pressed = Object.values(S.sdk.users).filter(x => x.down).length;
+  const pressed = [...S.sdk.users.values()].filter(x => x.down).length;
   S.sdk.maxPressedUsers = Math.max(S.sdk.maxPressedUsers, pressed);
   // Did the OS also deliver this press to the page? Look for a native pointerdown close in time (either order).
   const t = performance.now();
@@ -453,7 +464,7 @@ function results() {
     native: { counts: n.counts, pointerIds: n.pointerIds, maxPressed: n.maxPressed, maxMovingAtOnce: n.maxMovingAtOnce,
       maxTouches: n.maxTouches, maxConcurrentDrags: n.maxConcurrentDrags, dragsDone: n.dragsDone, dblclicks: n.dblclicks, untrusted: n.untrusted },
     sdk: { connected: s.connected, serverInfo: s.serverInfo, mode: s.mode, messageTypes: s.types, samples: s.samples, errors: s.errors,
-      users: Object.values(s.users).map(u => ({ id: u.id, hwids: [...u.hwids], events: u.events, inputSources: [...u.inputSources], deviceTypes: [...u.deviceTypes] })),
+      users: [...s.users.values()].map(u => ({ id: u.id, hwids: [...u.hwids], events: u.events, inputSources: [...u.inputSources], deviceTypes: [...u.deviceTypes] })),
       maxPressedUsers: s.maxPressedUsers, maxConcurrentDrags: s.maxConcurrentDrags, dragsDone: s.dragsDone, dblclicks: s.dblclicks,
       downs: s.downs, downsWithNative: s.downsWithNative, coordErrors: s.coordErrors.map(e => Math.round(e * 10) / 10) },
     log: S.log.slice(-400)
@@ -503,7 +514,7 @@ $("#download").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 $("#reset").addEventListener("click", () => {
-  for ( const u of Object.values(S.sdk.users) ) u.el.remove();
+  for ( const u of S.sdk.users.values() ) u.el.remove();
   const keep = { connected: S.sdk.connected, serverInfo: S.sdk.serverInfo, mode: S.sdk.mode };
   S = freshState();
   Object.assign(S.sdk, keep);
@@ -515,7 +526,7 @@ $("#reconnect").addEventListener("click", connect);
 $("#send").addEventListener("click", () => {
   try { send(JSON.parse($("#raw").value)); } catch ( err ) { log("UI", `raw message is not JSON: ${err.message}`); }
 });
-$("#snippet").value = `(() => { const ws = new WebSocket(${JSON.stringify(WS_URL)}); const t = setTimeout(() => alert("MouseMux probe: no answer in 5 s"), 5000);
+$("#snippet").value = `(() => { const ws = new WebSocket(${jsString(WS_URL)}); const t = setTimeout(() => alert("MouseMux probe: no answer in 5 s"), 5000);
 ws.onmessage = e => { clearTimeout(t); alert("MouseMux probe OK from " + location.origin + ": " + String(e.data).slice(0, 200)); ws.close(); };
 ws.onerror = () => { clearTimeout(t); alert("MouseMux probe: connection FAILED from " + location.origin + " (blocked, or MouseMux not listening)"); }; })();`;
 
