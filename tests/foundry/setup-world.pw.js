@@ -43,6 +43,8 @@ async page => {
     const scene = game.scenes.getName("Test Scene");
     if ( !scene ) throw new Error("no Test Scene");
     if ( !scene.active ) await scene.activate();
+    // No token vision: the table sees the whole map, enemy included (the fixture characters have no sight of their own).
+    if ( scene.tokenVision ) await scene.update({ tokenVision: false });
     // Players can't drag tokens while the game is paused.
     if ( game.paused ) await game.togglePause(false, { broadcast: true });
     const g = scene.grid.size;
@@ -82,7 +84,16 @@ async page => {
       "top-right": { actorId: out["Test Ally"].actorId, playerName: "Player B", color: "#4363d8" }
     };
     if ( !foundry.utils.objectsEqual(game.settings.get("awesome-vtt", "seats"), seats) ) await game.settings.set("awesome-vtt", "seats", seats);
+    // Modules that only slow the tests down: Plutonium's ready work and dnd5e's compendium indexing at load (its item
+    // registry reads every item compendium, the 2014 shared packs being the largest) each kept the GPU-less browser
+    // busy ~30 s, and token moves wait behind those requests (the MCP call ends at ~60 s). Off in this test world;
+    // takes effect on the next page load.
+    const OFF = ["plutonium", "hero-mancer", "spell-book", "mkah-compendium-importer", "5e-2014-shared-compendium"];
+    const config = game.settings.get("core", "moduleConfiguration");
+    const disabled = OFF.filter(id => config[id]);
+    if ( disabled.length ) await game.settings.set("core", "moduleConfiguration", { ...config, ...Object.fromEntries(disabled.map(id => [id, false])) });
     return {
+      disabledModules: disabled,
       world: game.world.id, core: game.version, system: `${game.system.id} ${game.system.version}`,
       modules: game.modules.filter(m => m.active).map(m => `${m.id} ${m.version}`),
       sceneId: scene.id, grid: g, walls: scene.walls.size,

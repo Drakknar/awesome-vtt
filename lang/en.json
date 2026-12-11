@@ -153,6 +153,7 @@
       "RulerHint": "Ruler tool not found. Press R to toggle the ruler.",
       "Settings": "Settings",
       "MapTools": "Map tools",
+      "Auto": "Auto: drag a character to move it, click an enemy to target it, drag the map to move it",
       "Select": "Select",
       "Hand": "Move the map",
       "ZoomIn": "Zoom in",
