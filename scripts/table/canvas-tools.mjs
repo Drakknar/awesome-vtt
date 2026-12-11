@@ -1,13 +1,26 @@
+import { activateNativePointers, setMapConsumer } from "./pointers.mjs";
+import { autoTool } from "./auto-tool.mjs";
+
 /**
- * Map tools for the pills: Select, Hand (pan), Target, Ruler, zoom and reset zoom.
+ * Map tools for the pills: Auto (the default), Select, Hand (pan), Target, Ruler, zoom and reset zoom.
  * - Select, Target and Ruler are core's token tools ("select", "target", "ruler"), switched through the
  *   SceneControls application, so they work while the toolbar is hidden.
- * - Foundry v14 has no hand tool (core pans with right-drag or Ctrl + arrow keys), so Hand mode is this module's:
- *   while it's on, a left-drag on the map pans it, like core's right-drag, and doesn't select or move tokens.
+ * - Auto and Hand are this module's modes on top of core's Select tool:
+ *   - Auto (auto-tool.mjs): drag a character to move it, click an enemy to target it, click or drag the map to
+ *     deselect and pan; each pointer on its own (pointers.mjs), so several players can use the map at once.
+ *   - Hand: Foundry v14 has no hand tool (core pans with right-drag or Ctrl + arrow keys); while it's on, a left-drag
+ *     on the map pans it, like core's right-drag, and doesn't select or move tokens.
  */
 
-let handMode = false;
+/** @type {"auto"|"hand"|null} This module's mode on top of core's Select tool. */
+let mode = null;
 let drag = null;
+
+/**
+ * Is the Hand mode on?
+ * @returns {boolean}
+ */
+const isHand = () => mode === "hand";
 const listeners = new Set();
 
 /**
@@ -22,13 +35,34 @@ const tokenTool = () => (ui.controls?.control?.name === "tokens") ? ui.controls?
 
 /**
  * The map tool the pill shows as active.
- * @returns {"select"|"target"|"hand"|"ruler"|null}
+ * @returns {"auto"|"select"|"target"|"hand"|"ruler"|null}
  */
 export function currentTool() {
   const tool = tokenTool();
   if ( (tool === "ruler") || (tool === "target") ) return tool;
-  if ( tool === "select" ) return handMode ? "hand" : "select";
+  if ( tool === "select" ) return mode ?? "select";
   return null;
+}
+
+/**
+ * Leave this module's mode when core switched to another tool (the R key, the toolbar), so the pills show it.
+ * @returns {boolean}  Whether a mode was left.
+ */
+function leaveModeIfToolChanged() {
+  if ( !mode || (tokenTool() === "select") ) return false;
+  setMode(null);
+  changed();
+  return true;
+}
+
+/**
+ * Switch this module's mode (body classes for the map cursor).
+ * @param {"auto"|"hand"|null} m
+ */
+function setMode(m) {
+  mode = m;
+  document.body.classList.toggle("avtt-hand-mode", m === "hand");
+  document.body.classList.toggle("avtt-auto-mode", m === "auto");
 }
 
 /**
@@ -45,7 +79,7 @@ function findTool(key, pattern) {
 
 /**
  * Switch the map tool.
- * @param {"select"|"target"|"hand"|"ruler"} tool
+ * @param {"auto"|"select"|"target"|"hand"|"ruler"} tool
  * @returns {Promise<string|null>}  The tool active afterwards.
  */
 export async function setTool(tool) {
@@ -56,19 +90,18 @@ export async function setTool(tool) {
     if ( tool === "ruler" ) ui.notifications.info("AVTT.Pill.RulerHint", { localize: true });
     return currentTool();
   }
-  handMode = tool === "hand";
-  document.body.classList.toggle("avtt-hand-mode", handMode);
+  setMode(((tool === "hand") || (tool === "auto")) ? tool : null);
   await ui.controls.activate({ control: "tokens", tool: key });
   changed();
   return currentTool();
 }
 
 /**
- * The Ruler and Target buttons toggle between their tool and the Select tool.
+ * The Ruler and Target buttons toggle between their tool and the Auto tool (the default).
  * @param {string} tool
  * @returns {unknown}
  */
-export const toggleTool = tool => setTool((tokenTool() === tool) ? "select" : tool);
+export const toggleTool = tool => setTool((tokenTool() === tool) ? "auto" : tool);
 
 /** Zoom factor per button press. */
 const ZOOM_STEP = 1.25;
@@ -113,14 +146,9 @@ const isBoard = target => target?.id === "board";
  * @param {PointerEvent} event
  */
 function onPointerDown(event) {
-  if ( !handMode || (event.button !== 0) || !event.isTrusted || !isBoard(event.target) || !canvas?.ready ) return;
+  if ( !isHand() || (event.button !== 0) || !event.isTrusted || !isBoard(event.target) || !canvas?.ready ) return;
   // The R key or the toolbar may have switched to another tool: hand mode ends with it.
-  if ( tokenTool() !== "select" ) {
-    handMode = false;
-    document.body.classList.remove("avtt-hand-mode");
-    changed();
-    return;
-  }
+  if ( leaveModeIfToolChanged() ) return;
   // Registered on window in the capture phase, so this runs before the map's own pointer handling.
   event.stopPropagation();
   event.preventDefault();
@@ -177,10 +205,22 @@ function onPointerUp(event) {
   document.body.classList.remove("avtt-panning");
 }
 
-/** Start listening; call once on the table client. */
-export function activateHandMode() {
+/**
+ * Start the module's map tools; call once on the table client. The Auto tool is the default: it is switched on when
+ * the map is first ready (core activates its own Select tool when a scene is drawn).
+ */
+export function activateMapTools() {
+  // Hand mode.
   window.addEventListener("pointerdown", onPointerDown, { capture: true });
   window.addEventListener("pointermove", onPointerMove, { capture: true });
   window.addEventListener("pointerup", onPointerUp, { capture: true });
   window.addEventListener("pointercancel", onPointerUp, { capture: true });
+
+  // Auto tool: presses on the map from every pointer, while it is the active tool.
+  autoTool.isActive = () => (mode === "auto") && !leaveModeIfToolChanged();
+  setMapConsumer(autoTool);
+  activateNativePointers();
+  const start = () => setTool("auto");
+  if ( canvas?.ready ) start();
+  else Hooks.once("canvasReady", start);
 }

@@ -4,7 +4,7 @@ import TableOverlay from "./table/overlay.mjs";
 import { registerFulfillment, activateDiceSocket, syncTableDiceConfig } from "./dice/fulfillment.mjs";
 import { activateShareListeners } from "../../awesome-vtt-core/scripts/journal.mjs";
 import { setKeepAwake } from "../../awesome-vtt-core/scripts/wake-lock.mjs";
-import { activateHandMode, onToolChange } from "./table/canvas-tools.mjs";
+import { activateMapTools, onToolChange } from "./table/canvas-tools.mjs";
 import { registerUseChecks } from "./table/use-checks.mjs";
 import { closeStartupUserConfig, onActorDataChange, onChatChange, actorOf } from "../../awesome-vtt-core/scripts/ui.mjs";
 import { initPrompts, relayChallenges } from "../../awesome-vtt-core/scripts/prompts.mjs";
@@ -37,6 +37,11 @@ Hooks.once("init", () => {
   game.modules.get(MODULE_ID).api = { movableActors, seatOf, seatOptions, moveSeat };
   registerFulfillment();
   foundry.applications.handlebars.loadTemplates([
+    // A seat's first draw. Fetched now, they don't wait behind the system's own compendium loading at "ready"
+    // (dnd5e indexes its item compendiums then): the pills showed ~30 s late on a slow client.
+    `modules/${MODULE_ID}/templates/pill.hbs`,
+    `modules/${MODULE_ID}/templates/initiative.hbs`,
+    `modules/${MODULE_ID}/templates/prompt.hbs`,
     `modules/${MODULE_ID}/templates/inventory.hbs`,
     `modules/${MODULE_ID}/templates/inventory-item.hbs`,
     `modules/${MODULE_ID}/templates/actions.hbs`,
@@ -78,7 +83,7 @@ Hooks.once("ready", () => {
   overlay.rebuild();
   activateShareListeners(() => overlay.seats.forEach(s => s.onJournalShared()));
   setKeepAwake(getSetting("keepAwake"));
-  activateHandMode();
+  activateMapTools();
   installSeatTooltips();
   // Context menus and SotDL's own tooltips are drawn outside the turned windows: turn them toward the seat too.
   installTurnedContextMenus();

@@ -813,9 +813,9 @@ export default class Seat {
       // Map tools are shared by all seats; every pill's buttons are updated through onToolChange.
       case "tool": {
         const tool = target.dataset.tool;
-        // Ruler and Target toggle back to Select.
+        // Ruler and Target toggle back to Auto.
         if ( ["ruler", "target"].includes(tool) ) return toggleTool(tool);
-        if ( ["select", "hand"].includes(tool) ) return setTool(tool);
+        if ( ["auto", "select", "hand"].includes(tool) ) return setTool(tool);
         return;
       }
       case "dismissNotice": return this.hideNotice();

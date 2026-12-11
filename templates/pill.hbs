@@ -49,8 +49,12 @@
 {{/if}}
 {{!-- Rows from the table centre toward the player: player pill (above), map tools and options, then the sections. --}}
 {{!-- Buttons without a visible label show Foundry's tooltip (data-tooltip="" uses the aria-label); the seat turns it toward its player. --}}
-{{!-- Map tools, always icon-only. Select, Target and Ruler use core's toolbar icons; core has no hand or zoom tools. --}}
+{{!-- Map tools, always icon-only. Auto (the default) and Hand are the module's; Select, Target and Ruler use core's toolbar icons. --}}
 <div class="avtt-pill-row avtt-pill-tools" role="toolbar" aria-label="{{localize 'AVTT.Pill.MapTools'}}">
+  <button type="button" data-action="tool" data-tool="auto" data-tooltip="" class="avtt-icon-only {{#if (eq tool 'auto')}}active{{/if}}"
+          aria-label="{{localize 'AVTT.Pill.Auto'}}" aria-pressed="{{#if (eq tool 'auto')}}true{{else}}false{{/if}}">
+    <i class="fa-solid fa-arrow-pointer" inert></i>
+  </button>
   <button type="button" data-action="tool" data-tool="select" data-tooltip="" class="avtt-icon-only {{#if (eq tool 'select')}}active{{/if}}"
           aria-label="{{localize 'AVTT.Pill.Select'}}" aria-pressed="{{#if (eq tool 'select')}}true{{else}}false{{/if}}">
     <i class="fa-solid fa-expand" inert></i>

@@ -243,6 +243,8 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 .avtt-pill-missing { padding: 0.5em; color: var(--avtt-muted); }
 
 /* Hand mode: the map shows a grab cursor, and a grabbing one while dragging. */
+/* The map takes every finger and pointer itself (Auto tool, pointers.mjs): no browser panning or zooming on touch. */
+body.avtt-table #board { touch-action: none; }
 body.avtt-hand-mode #board { cursor: grab; }
 body.avtt-hand-mode.avtt-panning #board { cursor: grabbing; }
 
