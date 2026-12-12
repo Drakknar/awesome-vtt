@@ -2,6 +2,7 @@ import { SEATS, WINDOW_ADOPT_MS } from "../constants.mjs";
 import { getSetting } from "../settings.mjs";
 import Seat from "./seat.mjs";
 import { allocateEdge } from "./fit.mjs";
+import MapMenu from "./map-menu.mjs";
 import { inkFor } from "../../../awesome-vtt-core/scripts/ui.mjs";
 import sys from "../../../awesome-vtt-core/scripts/system.mjs";
 
@@ -41,6 +42,8 @@ export default class TableOverlay {
       if ( win ) this.#lastSeat = { key: win.dataset.avttSeat, time: Date.now() };
     }, { capture: true });
     window.addEventListener("resize", foundry.utils.debounce(() => this.layout(), 100));
+    // The map tools: a right-click on an empty part of the map opens them, turned toward the nearest seat.
+    this.mapMenu = new MapMenu(this);
   }
 
   /**
@@ -55,6 +58,7 @@ export default class TableOverlay {
   /** (Re)create all seats from the world setting. */
   rebuild() {
     this.seats.clear();
+    this.mapMenu.close();
     this.element.replaceChildren();
     const config = getSetting("seats") ?? {};
     for ( const seat of SEATS ) {

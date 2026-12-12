@@ -4,7 +4,7 @@ import TableOverlay from "./table/overlay.mjs";
 import { registerFulfillment, activateDiceSocket, syncTableDiceConfig } from "./dice/fulfillment.mjs";
 import { activateShareListeners } from "../../awesome-vtt-core/scripts/journal.mjs";
 import { setKeepAwake } from "../../awesome-vtt-core/scripts/wake-lock.mjs";
-import { activateMapTools, onToolChange } from "./table/canvas-tools.mjs";
+import { activateMapTools, onToolChange, setTool } from "./table/canvas-tools.mjs";
 import { registerUseChecks } from "./table/use-checks.mjs";
 import { closeStartupUserConfig, onActorDataChange, onChatChange, actorOf } from "../../awesome-vtt-core/scripts/ui.mjs";
 import { initPrompts, relayChallenges } from "../../awesome-vtt-core/scripts/prompts.mjs";
@@ -89,8 +89,9 @@ Hooks.once("ready", () => {
   installTurnedContextMenus();
   installTurnedPopups();
   if ( game.system.id === "demonlord" ) installTurnedTippy();
-  onToolChange(() => overlay.seats.forEach(s => s.refreshTools()));
-  game.modules.get(MODULE_ID).api.overlay = overlay;
+  onToolChange(() => overlay.mapMenu.refresh());
+  // The overlay, and the map tools (as in the map menu) for tests and macros.
+  Object.assign(game.modules.get(MODULE_ID).api, { overlay, setTool });
   // Before the table hooks, which refresh it.
   health = watchHealth(overlay);
   registerTableHooks();

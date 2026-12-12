@@ -26,7 +26,7 @@ async page => {
   out.select = { before, ...await page.evaluate(() => window.avttTest.state()) };
 
   await page.evaluate(() => window.avttTest.reset());
-  await page.evaluate(() => document.querySelector('.avtt-seat [data-action="tool"][data-tool="hand"]').click());
+  await page.evaluate(() => game.modules.get("awesome-vtt").api.setTool("hand"));
   await page.waitForFunction(() => document.body.classList.contains("avtt-hand-mode"), null, { timeout: 10000 });
   before = (await page.evaluate(() => window.avttTest.state())).pivot;
   await drag(from, to);
