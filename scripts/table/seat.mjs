@@ -1,7 +1,6 @@
 import { MODULE_ID } from "../constants.mjs";
 import { getSetting } from "../settings.mjs";
 import sys from "../../../awesome-vtt-core/scripts/system.mjs";
-import { setTool, toggleTool, currentTool, zoom, resetZoom } from "./canvas-tools.mjs";
 import TableSettingsConfig from "../apps/table-settings.mjs";
 import { CompendiumPanel, JournalPanel } from "../../../awesome-vtt-core/scripts/panels.mjs";
 import { DicePanel, advModes, advModeChoices, advModeScale, advModeShort, advModeTone } from "../../../awesome-vtt-core/scripts/dice.mjs";
@@ -23,7 +22,7 @@ const BUSY_ACTIONS = new Set([
   "endConcentration", "exhaustion", "toggleEffect", "promptChoice", "chatSend", "revertForm",
   "shortRest", "longRest", "levelUp", "usesAdjust", "slotAdjust", "invQty", "invEquip", "invAttune", "invDetails",
   "diceRoll", "compSearch", "compBrowse", "compMore", "compOpen", "compOpenSheet", "compAddItem",
-  "journalOpen", "journalShared", "journalPage", "journalFull", "rollInitiative", "turnSpeed", "endTurn", "focusToken", "trackAdjust"
+  "journalOpen", "journalShared", "journalPage", "journalFull", "rollInitiative", "turnSpeed", "endTurn", "trackAdjust"
 ]);
 
 /** How long notices stay up unless dismissed. */
@@ -82,9 +81,10 @@ const TOOLTIP_DIRECTIONS = { bottom: "UP", top: "DOWN", left: "RIGHT", right: "L
 
 
 /**
- * One seat at the table: a rotated container holding, from the player's edge inward, the pill (section bar, map tools
- * and options, player pill), notices and prompts, the initiative strip, and the open panel (quick actions, character,
- * dice, chat, journal or compendium; one at a time, as on the phone).
+ * One seat at the table: a rotated container holding, from the player's edge inward, the pill (the pill box with the
+ * player pill and favorites, and the section bar with Settings floating above it), notices and prompts, the initiative
+ * strip, and the open panel (quick actions, character, dice, chat, journal or compendium; one at a time, as on the
+ * phone). The map tools are in the map's right-click menu (map-menu.mjs).
  */
 export default class Seat {
   constructor(seat, config) {
@@ -248,7 +248,6 @@ export default class Seat {
       ...sys.getSummary(actor),
       playerName: this.config.playerName,
       isOwner: actor.isOwner,
-      tool: currentTool(),
       iconOnly: getSetting("iconOnlyButtons"),
       state: this.state,
       // The character's favorites, a row of their own below the player pill.
@@ -291,26 +290,24 @@ export default class Seat {
   }
 
   /**
-   * Width (px) the pill needs to show each button row on one line: the map tools and favorites at their natural width
-   * plus the pill box's padding and border, and the floating sections (outside the box) all as wide as the widest
-   * labelled one (they share the row equally). The widest of these; never less than the pill's standard width.
+   * Width (px) the pill needs to show each button row on one line: the favorites at their natural width plus the pill
+   * box's padding and border, and the floating sections (outside the box, Settings included) all as wide as the widest
+   * labelled one (they share the row equally). The wider of these; never less than the pill's standard width.
    * @returns {number}
    */
   measurePillNeed() {
     const pill = this.element.querySelector(".avtt-pill");
     const box = pill?.querySelector(".avtt-pill-box");
-    const tools = pill?.querySelector(".avtt-pill-tools");
     const sections = pill?.querySelector(".avtt-pill-sections");
-    if ( !box || !tools || !sections ) return 0;
-    // Rows of fixed-size icon buttons (map tools, favorites) at their natural width.
-    const naturalWidth = row => {
-      if ( !row ) return 0;
-      row.style.width = "max-content";
-      const width = row.offsetWidth;
-      row.style.width = "";
-      return width;
-    };
-    const toolsWidth = Math.max(naturalWidth(tools), naturalWidth(pill.querySelector(".avtt-pill-favorites")));
+    if ( !box || !sections ) return 0;
+    // The favorites, fixed-size icon buttons, at their natural width.
+    const favorites = box.querySelector(".avtt-pill-favorites");
+    let favoritesWidth = 0;
+    if ( favorites ) {
+      favorites.style.width = "max-content";
+      favoritesWidth = favorites.offsetWidth;
+      favorites.style.width = "";
+    }
     sections.classList.remove("compact");
     // Each section button's natural width: its label (or icon) plus padding and borders. Measured from the text,
     // because the browser's natural width of these column-layout buttons follows their current width.
@@ -319,7 +316,7 @@ export default class Seat {
     const gap = parseFloat(getComputedStyle(sections).columnGap) || 0;
     const sectionsWidth = (widest * buttons.length) + (gap * Math.max(buttons.length - 1, 0));
     this.#applyCompact();
-    const natural = Math.max(toolsWidth + horizontalFrame(box), sectionsWidth);
+    const natural = Math.max(favoritesWidth + horizontalFrame(box), sectionsWidth);
     const standard = 28 * (parseFloat(getComputedStyle(this.element).fontSize) || 14);
     return Math.ceil(Math.max(natural, standard));
   }
@@ -781,18 +778,7 @@ export default class Seat {
     switch ( action ) {
       // Pill
       case "togglePanel": return this.#togglePanel(target.dataset.panel);
-      case "focusToken": return this.#focusToken();
-      case "zoom": return zoom(Math.sign(Number(target.dataset.direction)));
-      case "resetZoom": return resetZoom();
       case "openSettings": return TableSettingsConfig.toggle(this.seat.key);
-      // Map tools are shared by all seats; every pill's buttons are updated through onToolChange.
-      case "tool": {
-        const tool = target.dataset.tool;
-        // Ruler and Target toggle back to Auto.
-        if ( ["ruler", "target"].includes(tool) ) return toggleTool(tool);
-        if ( ["auto", "select", "hand"].includes(tool) ) return setTool(tool);
-        return;
-      }
       case "dismissNotice": return this.hideNotice();
       case "noticeAction": {
         const run = coreUI.takeNoticeAction(target);
@@ -1016,17 +1002,11 @@ export default class Seat {
     queued.forEach(n => this.showNotice(n));
   }
 
-  /** Mark the active map tool on this seat's pill without re-rendering it. */
-  refreshTools() {
-    const tool = currentTool();
-    for ( const b of this.element.querySelectorAll('[data-action="tool"]') ) {
-      const active = b.dataset.tool === tool;
-      b.classList.toggle("active", active);
-      b.setAttribute("aria-pressed", String(active));
-    }
-  }
-
-  #focusToken() {
+  /**
+   * Select this seat's character's token and centre the map on it (My token, in the map menu).
+   * @returns {Promise<unknown>|undefined}
+   */
+  focusToken() {
     const token = this.actor?.getActiveTokens()[0];
     if ( !token ) return ui.notifications.warn("AVTT.Pill.NoToken", { localize: true });
     token.control({ releaseOthers: true });

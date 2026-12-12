@@ -165,7 +165,7 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 .avtt-inspired { color: gold; }
 .avtt-condition-icon { width: 1.3em; height: 1.3em; border: none; }
 .avtt-warning { color: var(--avtt-dis); font-size: 0.8em; }
-/* The pill box's rows below the player pill, divided by separators: favorites, then map tools and options. */
+/* Button rows: the favorites in the pill box (below the player pill, after a separator) and the floating sections. */
 .avtt-pill-row { --avtt-pill-space: 0.3em; display: flex; gap: var(--avtt-pill-space); flex-wrap: nowrap; align-items: stretch; }
 .avtt-pill-box > .avtt-pill-row { padding-top: 0.35em; border-top: 1px solid var(--avtt-border); }
 .avtt-pill-row button {
@@ -175,8 +175,6 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
   font-size: 1em;
   white-space: nowrap;
 }
-.avtt-pill-row button.avtt-icon-only { flex: 0 0 auto; width: 2.1em; padding-inline: 0; }
-.avtt-pill-spacer { flex: 1; }
 /* Sections: equal-width buttons with the icon above a small label, as on the phone. Core gives buttons a fixed
    height (--button-size), which would squeeze the label out of sight, so the height follows the content here. */
 .avtt-pill-sections button { flex: 1 1 0; flex-direction: column; gap: 0.15em; padding: 0.3em 0.2em; height: auto; min-height: 2.6em; }
@@ -225,6 +223,43 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 .avtt-seat .avtt-roll-adv, .avtt-seat .avtt-roll-adv:hover { background: var(--avtt-adv); }
 .avtt-seat .avtt-roll-dis, .avtt-seat .avtt-roll-dis:hover { background: var(--avtt-dis); }
 .avtt-pill-missing { color: var(--avtt-muted); }
+
+/* Map menu (map-menu.mjs): the map tools, opened by a right-click on an empty part of the map and turned toward the
+   nearest seat around the click point. */
+.avtt-map-menu {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  padding: 0.35em;
+  list-style: none;
+  display: flex; flex-direction: column; gap: 0.15em;
+  min-width: 11em;
+  font-size: calc(14px * var(--avtt-scale));
+  color: var(--avtt-text);
+  background: var(--avtt-bg-solid);
+  border: 1px solid var(--seat-color);
+  border-radius: var(--avtt-radius);
+  box-shadow: var(--avtt-float-shadow);
+  transform-origin: 0 0;
+  transform: rotate(var(--menu-rotation, 0deg));
+  pointer-events: auto;
+}
+.avtt-map-menu[hidden] { display: none; }
+.avtt-map-menu li { margin: 0; }
+.avtt-map-menu-sep { height: 1px; margin: 0.2em 0.1em; background: var(--avtt-border); }
+.avtt-map-menu button {
+  display: flex; gap: 0.6em; align-items: center;
+  width: 100%; height: auto; min-height: 2.3em;
+  padding: 0.3em 0.6em;
+  font: inherit; color: inherit; text-align: start; white-space: nowrap;
+  background: transparent; border: 1px solid transparent; border-radius: 0.4em;
+  cursor: pointer;
+}
+.avtt-map-menu button i { width: 1.2em; text-align: center; }
+.avtt-map-menu button:hover { background: var(--avtt-bg-hover); }
+.avtt-map-menu button:focus { box-shadow: none; outline: none; }
+.avtt-map-menu button:focus-visible { outline: 2px solid var(--seat-color); outline-offset: 1px; }
+.avtt-map-menu button.active { background: var(--seat-color); border-color: var(--seat-color); color: var(--seat-ink, #111); }
 
 /* Hand mode: the map shows a grab cursor, and a grabbing one while dragging. */
 /* The map takes every finger and pointer itself (Auto tool, pointers.mjs): no browser panning or zooming on touch. */

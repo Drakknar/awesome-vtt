@@ -24,7 +24,7 @@ async page => {
   phase("joinClicked");
   // The seats' pills render a moment after the overlay appears: wait for their map tools too. Polled by interval:
   // the default (animation frames) is starved while the GPU-less page is busy.
-  await page.waitForFunction(() => window.game?.ready && window.canvas?.ready && document.querySelector("#avtt-overlay .avtt-seat .avtt-pill-tools"),
+  await page.waitForFunction(() => window.game?.ready && window.canvas?.ready && document.querySelector("#avtt-overlay .avtt-seat .avtt-pill-sections"),
     null, { timeout: 60000, polling: 200 });
   phase("pillsReady");
   // The dnd5e system reads every item compendium's index after loading (its item registry); document updates such as
@@ -65,13 +65,14 @@ async page => {
         canvas.tokens.setTargets([], { mode: "replace" });
         const mode = () => (document.body.classList.contains("avtt-hand-mode") ? "hand"
           : document.body.classList.contains("avtt-auto-mode") ? "auto" : "select");
-        const button = document.querySelector(`.avtt-seat [data-action="tool"][data-tool="${tool}"]`);
-        if ( button && ((ui.controls.tool?.name !== "select") || (mode() !== tool)) ) {
-          button.click();
+        // The map tools are in the map's right-click menu; tests switch them through the module's API.
+        const api = game.modules.get("awesome-vtt").api;
+        if ( (ui.controls.tool?.name !== "select") || (mode() !== tool) ) {
+          await api.setTool(tool);
           for ( let i = 0; (i < 50) && ((mode() !== tool) || (ui.controls.tool?.name !== "select")); i++ ) {
             await new Promise(r => setTimeout(r, 100));
           }
-        } else if ( !button && (ui.controls.tool?.name !== "select") ) await ui.controls.activate({ control: "tokens", tool: "select" });
+        }
         await canvas.pan({ x: 9 * g, y: 6.5 * g, scale: 1 });
         await Promise.all([...foundry.applications.instances.values()]
           .filter(a => a.rendered && (a.document instanceof Actor || a.window?.title?.includes?.("Hero Mancer") || /Welcome/i.test(a.title ?? ""))).map(a => a.close()));
