@@ -1,3 +1,15 @@
+{{!-- Sections, as the phone's tab bar, floating just above the pill box (toward the table centre): each button opens
+     its own panel; one panel is open at a time. --}}
+<nav class="avtt-pill-row avtt-pill-sections {{#unless iconOnly}}labeled{{/unless}}" aria-label="{{localize 'AVTT.Pill.Sections'}}">
+  {{#each sections}}
+  <button type="button" data-action="togglePanel" data-panel="{{id}}" class="{{#if active}}active{{/if}}"
+          aria-label="{{label}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}">
+    <i class="fa-solid {{icon}}" inert></i>{{#unless @root.iconOnly}}<span>{{label}}</span>{{/unless}}
+  </button>
+  {{/each}}
+</nav>
+<div class="avtt-pill-box">
+{{!-- The pill box, always showing its rows from the table centre toward the player: player pill, favorites, map tools. --}}
 <div class="avtt-pill-body {{#if dying}}dying{{/if}}">
   <img class="avtt-portrait" src="{{img}}" alt="">
   <div class="avtt-pill-info">
@@ -23,18 +35,13 @@
   <button type="button" data-action="togglePanel" data-panel="dice" data-tooltip="" class="avtt-roll-chip avtt-roll-{{rollMode.tone}}"
           aria-label="{{rollMode.label}}">{{rollMode.short}}</button>
   {{/if}}
-  {{!-- Round buttons: the full character sheet and the quick actions (Level up is in the character panel's header). --}}
-  <button type="button" data-action="openFullSheet" data-tooltip="" class="avtt-pill-round" aria-label="{{localize 'AVTT.Sheet.FullSheet'}}">
-    <i class="fa-solid fa-up-right-from-square" inert></i>
-  </button>
+  {{!-- The quick actions (the full sheet opens with a double-click on the token; Level up is in the character panel's header). --}}
   <button type="button" data-action="togglePanel" data-panel="quick" data-tooltip=""
           class="avtt-pill-round avtt-pill-quick {{#if state.quick}}active{{/if}}" aria-label="{{localize 'AVTT.Pill.Quick'}}"
           aria-pressed="{{#if state.quick}}true{{else}}false{{/if}}">
     <i class="fa-solid {{#if state.quick}}fa-xmark{{else}}fa-bolt{{/if}}" inert></i>
   </button>
 </div>
-{{!-- Below the player pill, the map tools and the sections; the seat may fold them away until the pointer comes near. --}}
-<div class="avtt-pill-more"><div class="avtt-pill-more-rows">
 {{!-- Favorites: the character's dnd5e favorites (starred in the sheet), one click to use; first row below the player pill. --}}
 {{#if canFavorite}}
 <div class="avtt-pill-row avtt-pill-favorites" role="toolbar" aria-label="{{localize 'AVTT.Pill.Favorites'}}">
@@ -47,7 +54,6 @@
   {{/each}}
 </div>
 {{/if}}
-{{!-- Rows from the table centre toward the player: player pill (above), map tools and options, then the sections. --}}
 {{!-- Buttons without a visible label show Foundry's tooltip (data-tooltip="" uses the aria-label); the seat turns it toward its player. --}}
 {{!-- Map tools, always icon-only. Auto (the default) and Hand are the module's; Select, Target and Ruler use core's toolbar icons. --}}
 <div class="avtt-pill-row avtt-pill-tools" role="toolbar" aria-label="{{localize 'AVTT.Pill.MapTools'}}">
@@ -88,13 +94,4 @@
     <i class="fa-solid fa-gears" inert></i>
   </button>
 </div>
-{{!-- Sections, as the phone's tab bar: each button opens its own panel; one panel is open at a time. --}}
-<nav class="avtt-pill-row avtt-pill-sections {{#unless iconOnly}}labeled{{/unless}}" aria-label="{{localize 'AVTT.Pill.Sections'}}">
-  {{#each sections}}
-  <button type="button" data-action="togglePanel" data-panel="{{id}}" class="{{#if active}}active{{/if}}"
-          aria-label="{{label}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}">
-    <i class="fa-solid {{icon}}" inert></i>{{#unless @root.iconOnly}}<span>{{label}}</span>{{/unless}}
-  </button>
-  {{/each}}
-</nav>
-</div></div>
+</div>
