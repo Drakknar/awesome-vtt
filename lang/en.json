@@ -49,10 +49,6 @@
         "Name": "Table UI scale",
         "Hint": "Size of the seat panels on this screen. Adjust until the text is comfortable to read from a chair."
       },
-      "FoldPill": {
-        "Name": "Fold pill rows",
-        "Hint": "Show only the character row of each pill. The map tools and the section buttons open below it when the pointer comes near the pill, and stay open while one of its panels is open."
-      },
       "IconOnlyButtons": {
         "Name": "Icon-only pill buttons",
         "Hint": "Show only icons on the Sheet and Chat & Dice buttons of each character pill. The map tools are always icon-only. On narrow seats the labels are hidden automatically so the buttons stay on one line."
@@ -202,7 +198,6 @@
       "SlotMore": "One slot more",
       "UseLess": "One use less",
       "UseMore": "One use more",
-      "FullSheet": "Open full sheet",
       "About": "What {name} does",
       "Favorite": "Add {name} to favorites",
       "Unfavorite": "Remove {name} from favorites",

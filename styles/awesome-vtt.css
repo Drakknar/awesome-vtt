@@ -106,13 +106,23 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 
 /* ---------- Pill ---------- */
 
+/* The pill: the section buttons floating above the pill box, whose rows are always shown (user, 2026-12-12). */
 .avtt-pill {
-  position: relative;
   display: flex;
   flex-direction: column;
+  gap: 0.45em;
   /* Set per pill by the overlay's fitting (see table/fit.mjs); may exceed the seat's third of the edge. */
   width: var(--avtt-pill-width, min(100%, 28em));
   flex: none;
+  box-sizing: border-box;
+}
+/* A pill with unread chat messages doesn't fade, so the Chat button's badge stays visible (owner, 2026-11-06). */
+.avtt-pill.avtt-has-unread { opacity: 1; }
+.avtt-pill-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
   padding: 0.5em 0.7em;
   background: var(--avtt-bg);
   border: 2px solid var(--seat-color);
@@ -149,31 +159,7 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 .avtt-inspired { color: gold; }
 .avtt-condition-icon { width: 1.3em; height: 1.3em; border: none; }
 .avtt-warning { color: var(--avtt-dis); font-size: 0.8em; }
-/* Below the player pill, divided by separators: map tools and options, then the sections (the phone's tab bar). */
-.avtt-pill-more { display: grid; grid-template-rows: 1fr; }
-/* The small inline padding keeps the buttons' focus outlines inside the clipped area. The space above the rows is
-   the first row's margin, not padding, so it folds away with them. */
-.avtt-pill-more-rows { min-height: 0; display: flex; flex-direction: column; gap: 0.35em; padding-inline: 3px; margin-inline: -3px; }
-.avtt-pill-more-rows > :first-child { margin-top: 0.35em; }
-/* "Fold pill rows" setting: only the player pill shows until the pointer comes near (a band just above the pill,
-   the pill itself, or any of the seat's controls), a panel is open, or a keyboard user tabs in. The rows then open
-   below the player pill; they fold again shortly after the pointer leaves. The pill's depth used to keep the
-   corners free is always the unfolded one (Seat#pillDepth), so a corner pill never unfolds into its neighbour. */
-.avtt-fold .avtt-pill::before { content: ""; position: absolute; inset-inline: 0; bottom: 100%; height: 0.8em; }
-.avtt-fold .avtt-pill-more { grid-template-rows: 0fr; transition: grid-template-rows 150ms ease 350ms; }
-.avtt-fold .avtt-pill-more-rows { overflow: hidden; }
-.avtt-fold:is(:hover, .avtt-panel-open, :has(:focus-visible)) .avtt-pill-more { grid-template-rows: 1fr; transition-delay: 0s; }
-/* A small handle shows there is more while folded. */
-.avtt-fold .avtt-pill::after {
-  content: ""; position: absolute; left: 50%; bottom: 0.2em; translate: -50% 0;
-  width: 2.5em; height: 0.2em; border-radius: 0.1em; background: var(--seat-color); opacity: 0.7;
-  transition: opacity 150ms ease 350ms;
-}
-.avtt-fold:is(:hover, .avtt-panel-open, :has(:focus-visible)) .avtt-pill::after { opacity: 0; transition-delay: 0s; }
-@media (prefers-reduced-motion: reduce) {
-  .avtt-fold .avtt-pill-more { transition-duration: 0s; }
-  .avtt-fold .avtt-pill::after { transition-duration: 0s; }
-}
+/* The pill box's rows below the player pill, divided by separators: favorites, then map tools and options. */
 .avtt-pill-row { --avtt-pill-space: 0.3em; display: flex; gap: var(--avtt-pill-space); flex-wrap: nowrap; align-items: stretch;
   padding-top: 0.35em; border-top: 1px solid var(--avtt-border); }
 .avtt-pill-row button {
@@ -187,7 +173,13 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 .avtt-pill-spacer { flex: 1; }
 /* Sections: equal-width buttons with the icon above a small label, as on the phone. Core gives buttons a fixed
    height (--button-size), which would squeeze the label out of sight, so the height follows the content here. */
-.avtt-pill-sections button { flex: 1 1 0; flex-direction: column; gap: 0.15em; padding: 0.3em 0.2em; height: auto; min-height: 2.1em; }
+.avtt-pill-sections button { flex: 1 1 0; flex-direction: column; gap: 0.15em; padding: 0.3em 0.2em; height: auto; min-height: 2.6em; }
+/* The sections float above the pill box, without a separator: each button is a tile of its own, on the pill's
+   background, with a shadow to lift it off the map. */
+.avtt-pill-row.avtt-pill-sections { padding-top: 0; border-top: none; }
+.avtt-seat .avtt-pill-sections button { box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.45); }
+.avtt-seat .avtt-pill-sections button:not(.active) { background: var(--avtt-bg); backdrop-filter: blur(4px); }
+.avtt-seat .avtt-pill-sections button:not(.active):hover { background: var(--avtt-bg-hover); }
 /* The label stretches across the button instead of using a percentage max-width: a percentage made the natural
    width measured by the pill fitting grow with the button's current width (see Seat#measurePillNeed). */
 .avtt-pill-sections button span { display: block; align-self: stretch; min-width: 0; text-align: center; font-size: 0.75em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
@@ -202,20 +194,6 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
   font-size: 0.7em; font-weight: bold; line-height: 1.4em; text-align: center;
   pointer-events: none;
 }
-/* The same count on the folded player pill, so it shows without unfolding (alerts are always visible, owner's
-   decision 2026-11-06); a folded pill with unread messages doesn't fade. Hidden when the pill isn't folded (the Chat button
-   shows it). */
-.avtt-fold .avtt-pill.avtt-has-unread { opacity: 1; }
-.avtt-pill-unread {
-  position: absolute; top: -0.6em; right: 1.2em;
-  min-width: 1.6em; padding: 0 0.35em; box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--avtt-hp-low); color: #fff;
-  font-size: 0.8em; font-weight: bold; line-height: 1.6em; text-align: center;
-  box-shadow: 0 0 0 2px var(--seat-color);
-  pointer-events: none;
-}
-.avtt-seat:not(.avtt-fold) .avtt-pill-unread { display: none; }
 /* Only when an edge can't fit its pills at full width (see TableOverlay#fitPills) do the labels give way to icons. */
 .avtt-pill-sections.compact button span { display: none; }
 /* Player pill: quick actions and the armed advantage chip, at its right; Level up in the character panel's header. */
@@ -580,7 +558,7 @@ body:not([data-avtt-system="dnd5e"]) .avtt-chat-log .chat-message .message-heade
 .avtt-seat button[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 
 @media (prefers-reduced-motion: reduce) { .avtt-seat :is(.avtt-notice, .avtt-notice-action) { animation: none; } }
-.avtt-active-turn .avtt-pill { animation: avtt-glow 1.6s ease-in-out infinite; }
+.avtt-active-turn .avtt-pill-box { animation: avtt-glow 1.6s ease-in-out infinite; }
 .avtt-active-turn::after {
   content: "";
   position: absolute;
@@ -599,7 +577,7 @@ body:not([data-avtt-system="dnd5e"]) .avtt-chat-log .chat-message .message-heade
   50% { transform: translateY(-0.3em); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .avtt-turn-banner, .avtt-active-turn .avtt-pill { animation: none; }
+  .avtt-turn-banner, .avtt-active-turn .avtt-pill-box { animation: none; }
 }
 
 /* ---------- Tooltips from a seat ---------- */
@@ -721,7 +699,7 @@ body:not([data-avtt-system="dnd5e"]) .avtt-chat-log .chat-message .message-heade
 /* Quick actions: the rest buttons share their row. */
 .avtt-rest-row button { flex: 1; height: auto; min-height: 2.6em; }
 
-/* Favorites on the pill: their own row below the player pill (it folds with the tools and sections), small icon
+/* Favorites on the pill: their own row below the player pill (above the map tools), small icon
    buttons; a hint while there are none. */
 .avtt-pill-favorites { align-items: center; }
 .avtt-seat .avtt-pill-favorites button {

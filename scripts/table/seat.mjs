@@ -21,7 +21,7 @@ const tpl = name => `modules/${MODULE_ID}/templates/${name}.hbs`;
 const BUSY_ACTIONS = new Set([
   "rollAbility", "rollSave", "rollSkill", "deathSave", "useItem", "applyHp", "spellPrepare", "invToParty", "toggleFavorite", "toggleInspiration", "toggleCondition",
   "endConcentration", "exhaustion", "toggleEffect", "promptChoice", "chatSend", "revertForm",
-  "shortRest", "longRest", "openFullSheet", "levelUp", "usesAdjust", "slotAdjust", "invQty", "invEquip", "invAttune", "invDetails",
+  "shortRest", "longRest", "levelUp", "usesAdjust", "slotAdjust", "invQty", "invEquip", "invAttune", "invDetails",
   "diceRoll", "compSearch", "compBrowse", "compMore", "compOpen", "compOpenSheet", "compAddItem",
   "journalOpen", "journalShared", "journalPage", "journalFull", "rollInitiative", "turnSpeed", "endTurn", "focusToken", "trackAdjust"
 ]);
@@ -227,7 +227,7 @@ export default class Seat {
     const actor = this.actor;
     if ( !actor ) {
       this.element.querySelector(".avtt-pill").innerHTML =
-        `<div class="avtt-pill-missing">${game.i18n.localize("AVTT.Pill.MissingActor")}</div>`;
+        `<div class="avtt-pill-box avtt-pill-missing">${game.i18n.localize("AVTT.Pill.MissingActor")}</div>`;
       return;
     }
     // First draw: show the panels as remembered (quick actions may have been left open). Afterwards, character
@@ -251,7 +251,7 @@ export default class Seat {
       tool: currentTool(),
       iconOnly: getSetting("iconOnlyButtons"),
       state: this.state,
-      // The character's favorites, a row of their own below the player pill (folds with the other rows).
+      // The character's favorites, a row of their own below the player pill.
       favorites: sys.getFavoriteActions(actor),
       canFavorite: sys.canFavorite(actor),
       sections: coreUI.sectionList().map(id => ({
@@ -266,8 +266,6 @@ export default class Seat {
       }
     });
     this.element.querySelector(".avtt-pill").innerHTML = html;
-    // Fold the map tools and sections away until the pointer comes near (see the CSS).
-    this.element.classList.toggle("avtt-fold", getSetting("foldPill"));
     this.#applyCompact();
     this.#applyUnread();
     this.onPillRendered?.();
@@ -293,16 +291,17 @@ export default class Seat {
   }
 
   /**
-   * Width (px) the pill needs to show each button row on one line: the map tools at their natural width, and the
-   * sections all as wide as the widest labelled one (they share the row equally). The widest row plus the pill's
-   * padding and border; never less than the pill's standard width.
+   * Width (px) the pill needs to show each button row on one line: the map tools and favorites at their natural width
+   * plus the pill box's padding and border, and the floating sections (outside the box) all as wide as the widest
+   * labelled one (they share the row equally). The widest of these; never less than the pill's standard width.
    * @returns {number}
    */
   measurePillNeed() {
     const pill = this.element.querySelector(".avtt-pill");
+    const box = pill?.querySelector(".avtt-pill-box");
     const tools = pill?.querySelector(".avtt-pill-tools");
     const sections = pill?.querySelector(".avtt-pill-sections");
-    if ( !tools || !sections ) return 0;
+    if ( !box || !tools || !sections ) return 0;
     // Rows of fixed-size icon buttons (map tools, favorites) at their natural width.
     const naturalWidth = row => {
       if ( !row ) return 0;
@@ -319,22 +318,18 @@ export default class Seat {
     const widest = Math.max(0, ...buttons.map(b => naturalButtonWidth(b)));
     const gap = parseFloat(getComputedStyle(sections).columnGap) || 0;
     const sectionsWidth = (widest * buttons.length) + (gap * Math.max(buttons.length - 1, 0));
-    const natural = Math.max(toolsWidth, sectionsWidth);
     this.#applyCompact();
-    const frame = horizontalFrame(pill);
+    const natural = Math.max(toolsWidth + horizontalFrame(box), sectionsWidth);
     const standard = 28 * (parseFloat(getComputedStyle(this.element).fontSize) || 14);
-    return Math.ceil(Math.max(natural + frame, standard));
+    return Math.ceil(Math.max(natural, standard));
   }
 
   /**
-   * Height (px) of the pill, i.e. how far it reaches in from its edge, with its folded rows shown.
+   * Height (px) of the pill, i.e. how far it reaches in from its edge: the pill box and the sections floating above it.
    * @returns {number}
    */
   get pillDepth() {
-    const pill = this.element.querySelector(".avtt-pill");
-    const more = pill?.querySelector(".avtt-pill-more");
-    if ( !more ) return pill?.offsetHeight ?? 0;
-    return pill.offsetHeight - more.offsetHeight + more.firstElementChild.scrollHeight;
+    return this.element.querySelector(".avtt-pill")?.offsetHeight ?? 0;
   }
 
   /**
@@ -351,8 +346,6 @@ export default class Seat {
   /** Show the open panels (hide the others) and draw them. */
   async renderPanel() {
     const { panel: open, quick } = this.state;
-    // The pill stays unfolded while a panel is open.
-    this.element.classList.toggle("avtt-panel-open", !!open || quick);
     for ( const el of this.element.querySelectorAll(".avtt-drawers > .avtt-panel") ) {
       el.hidden = (el.dataset.panel === "quick") ? !quick : (el.dataset.panel !== open);
     }
@@ -688,9 +681,8 @@ export default class Seat {
   }
 
   /**
-   * Draw the unread count (also after a re-render): on the Chat section button (`data-unread`, a badge in the CSS),
-   * and on the player pill itself, which stays visible while the pill is folded (`.avtt-pill-unread`, shown by the
-   * CSS only on a folded pill; the pill is then fully opaque, `.avtt-has-unread`, so the alert isn't faded).
+   * Draw the unread count (also after a re-render) on the Chat section button (`data-unread`, a badge in the CSS).
+   * The pill stays fully opaque while there are unread messages (`.avtt-has-unread`), so the alert isn't faded.
    */
   #applyUnread() {
     const n = this.#unread;
@@ -706,20 +698,6 @@ export default class Seat {
     const pill = this.element.querySelector(".avtt-pill");
     if ( !pill ) return;
     pill.classList.toggle("avtt-has-unread", n > 0);
-    let badge = pill.querySelector(":scope > .avtt-pill-unread");
-    if ( !n ) {
-      badge?.remove();
-      return;
-    }
-    if ( !badge ) {
-      badge = document.createElement("span");
-      badge.className = "avtt-pill-unread";
-      badge.setAttribute("role", "status");
-      pill.append(badge);
-    }
-    badge.textContent = text;
-    badge.setAttribute("aria-label", aria);
-    badge.title = aria;
   }
 
   /* -------------------------------------------- */
@@ -858,8 +836,6 @@ export default class Seat {
       case "chatSend": return this.#sendChat();
 
       // Inventory
-      // The character's configured sheet (dnd5e's, or another sheet module's), turned toward this seat.
-      case "openFullSheet": return actor?.sheet.render({ force: true });
       // Hero Mancer's level-up window if it is active, otherwise the character's sheet (dnd5e's class level selector).
       case "levelUp": return sys.openLevelUp(actor);
       case "invDetails": return this.#toggleDetails(target.dataset.itemId);

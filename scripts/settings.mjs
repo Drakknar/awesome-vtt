@@ -156,15 +156,6 @@ export function registerSettings() {
     onChange: refresh
   });
 
-  game.settings.register(MODULE_ID, "foldPill", {
-    name: "AVTT.Settings.FoldPill.Name",
-    hint: "AVTT.Settings.FoldPill.Hint",
-    scope: "client",
-    config: true,
-    type: new BooleanField({ initial: true }),
-    onChange: refresh
-  });
-
   // Per seat on this screen: whether quick actions are open, and the open quick actions and sheet tabs, so they stay
   // as the player left them across re-renders, seat changes and reloads. { [seatKey]: { quick, quickTab, sheetTab } }
   game.settings.register(MODULE_ID, "seatPanels", {
