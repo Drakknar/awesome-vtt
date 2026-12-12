@@ -681,8 +681,8 @@ export default class Seat {
   }
 
   /**
-   * Draw the unread count (also after a re-render) on the Chat section button (`data-unread`, a badge in the CSS).
-   * The pill stays fully opaque while there are unread messages (`.avtt-has-unread`), so the alert isn't faded.
+   * Draw the unread count (also after a re-render) on the Chat section button (`data-unread`, a badge in the CSS;
+   * the pill then stays fully opaque, so the alert isn't faded).
    */
   #applyUnread() {
     const n = this.#unread;
@@ -695,9 +695,6 @@ export default class Seat {
       else delete button.dataset.unread;
       button.setAttribute("aria-label", aria);
     }
-    const pill = this.element.querySelector(".avtt-pill");
-    if ( !pill ) return;
-    pill.classList.toggle("avtt-has-unread", n > 0);
   }
 
   /* -------------------------------------------- */

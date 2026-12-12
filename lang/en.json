@@ -51,7 +51,7 @@
       },
       "IconOnlyButtons": {
         "Name": "Icon-only pill buttons",
-        "Hint": "Show only icons on the Sheet and Chat & Dice buttons of each character pill. The map tools are always icon-only. On narrow seats the labels are hidden automatically so the buttons stay on one line."
+        "Hint": "Show only icons on the section buttons above each character pill. The map tools are always icon-only. On narrow seats the labels are hidden automatically so the buttons stay on one line."
       },
       "KeepAwake": {
         "Name": "Keep the screen on",

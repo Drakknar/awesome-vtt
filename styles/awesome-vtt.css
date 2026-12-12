@@ -17,6 +17,8 @@
   --avtt-adv: #3fb950;
   --avtt-dis: #f85149;
   --avtt-radius: 0.6em;
+  /* Lifts floating things (notices, the pill's section tiles) off the map. */
+  --avtt-float-shadow: 0 0.2em 1em rgba(0, 0, 0, 0.5);
 }
 
 /* ---------- Core UI hiding ---------- */
@@ -114,10 +116,9 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
   /* Set per pill by the overlay's fitting (see table/fit.mjs); may exceed the seat's third of the edge. */
   width: var(--avtt-pill-width, min(100%, 28em));
   flex: none;
-  box-sizing: border-box;
 }
 /* A pill with unread chat messages doesn't fade, so the Chat button's badge stays visible (owner, 2026-11-06). */
-.avtt-pill.avtt-has-unread { opacity: 1; }
+.avtt-pill:has([data-unread]) { opacity: 1; }
 .avtt-pill-box {
   position: relative;
   display: flex;
@@ -160,8 +161,8 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 .avtt-condition-icon { width: 1.3em; height: 1.3em; border: none; }
 .avtt-warning { color: var(--avtt-dis); font-size: 0.8em; }
 /* The pill box's rows below the player pill, divided by separators: favorites, then map tools and options. */
-.avtt-pill-row { --avtt-pill-space: 0.3em; display: flex; gap: var(--avtt-pill-space); flex-wrap: nowrap; align-items: stretch;
-  padding-top: 0.35em; border-top: 1px solid var(--avtt-border); }
+.avtt-pill-row { --avtt-pill-space: 0.3em; display: flex; gap: var(--avtt-pill-space); flex-wrap: nowrap; align-items: stretch; }
+.avtt-pill-box > .avtt-pill-row { padding-top: 0.35em; border-top: 1px solid var(--avtt-border); }
 .avtt-pill-row button {
   display: flex; gap: 0.3em; align-items: center; justify-content: center;
   min-width: 0;
@@ -174,12 +175,10 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 /* Sections: equal-width buttons with the icon above a small label, as on the phone. Core gives buttons a fixed
    height (--button-size), which would squeeze the label out of sight, so the height follows the content here. */
 .avtt-pill-sections button { flex: 1 1 0; flex-direction: column; gap: 0.15em; padding: 0.3em 0.2em; height: auto; min-height: 2.6em; }
-/* The sections float above the pill box, without a separator: each button is a tile of its own, on the pill's
-   background, with a shadow to lift it off the map. */
-.avtt-pill-row.avtt-pill-sections { padding-top: 0; border-top: none; }
-.avtt-seat .avtt-pill-sections button { box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.45); }
-.avtt-seat .avtt-pill-sections button:not(.active) { background: var(--avtt-bg); backdrop-filter: blur(4px); }
-.avtt-seat .avtt-pill-sections button:not(.active):hover { background: var(--avtt-bg-hover); }
+/* The sections float above the pill box: each button is a tile of its own, on the pill's background, lifted off the
+   map by a shadow. (No blur behind each tile: one per button over the map costs GPU work on every map redraw.) */
+.avtt-seat .avtt-pill-sections button { box-shadow: var(--avtt-float-shadow); }
+.avtt-seat .avtt-pill-sections button:not(.active, :hover) { background: var(--avtt-bg); }
 /* The label stretches across the button instead of using a percentage max-width: a percentage made the natural
    width measured by the pill fitting grow with the button's current width (see Seat#measurePillNeed). */
 .avtt-pill-sections button span { display: block; align-self: stretch; min-width: 0; text-align: center; font-size: 0.75em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
@@ -218,7 +217,7 @@ body.avtt-hide-ui #chat-notifications { display: none !important; }
 }
 .avtt-seat .avtt-roll-adv, .avtt-seat .avtt-roll-adv:hover { background: var(--avtt-adv); }
 .avtt-seat .avtt-roll-dis, .avtt-seat .avtt-roll-dis:hover { background: var(--avtt-dis); }
-.avtt-pill-missing { padding: 0.5em; color: var(--avtt-muted); }
+.avtt-pill-missing { color: var(--avtt-muted); }
 
 /* Hand mode: the map shows a grab cursor, and a grabbing one while dragging. */
 /* The map takes every finger and pointer itself (Auto tool, pointers.mjs): no browser panning or zooming on touch. */
@@ -520,7 +519,7 @@ body:not([data-avtt-system="dnd5e"]) .avtt-chat-log .chat-message .message-heade
   min-height: 0;
   padding: 0.4em 2.2em;
   border-radius: var(--avtt-radius);
-  box-shadow: 0 0.2em 1em rgba(0, 0, 0, 0.5);
+  box-shadow: var(--avtt-float-shadow);
   opacity: 1;
   animation: avtt-notice-in 200ms ease-out;
 }
@@ -550,7 +549,7 @@ body:not([data-avtt-system="dnd5e"]) .avtt-chat-log .chat-message .message-heade
   border-color: var(--avtt-hp-low);
   color: #fff;
   font-weight: bold;
-  box-shadow: 0 0.2em 1em rgba(0, 0, 0, 0.5);
+  box-shadow: var(--avtt-float-shadow);
   animation: avtt-notice-in 200ms ease-out;
 }
 
